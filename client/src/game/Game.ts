@@ -124,7 +124,7 @@ export class Game {
       },
       setTrack: (layout) => {
         this.setTrack(layout);
-        this.hud.show(layout.name);
+        this.hud.show(`New track: ${layout.name}`);
       },
       currentTrack: () => this.track.layout,
       message: (text) => this.hud.show(text),
@@ -159,8 +159,7 @@ export class Game {
       this.multiplayer.requestTrack(layout);
       return;
     }
-    this.setTrack(layout);
-    this.hud.show(layout.name);
+    this.setTrack(layout); // the start banner shows its name
   }
 
   private get ghostKey(): string {

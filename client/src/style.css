@@ -19,8 +19,9 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ff
 #laps .row.best span:last-child { color: #c08cff; }
 #laps .label { opacity: 0.7; font-weight: 400; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; align-self: center; }
 
+/* Below the start gantry's banner and lights, as seen from the grid. */
 #toast {
-  position: absolute; left: 50%; top: 18%; transform: translate(-50%, -10px);
+  position: absolute; left: 50%; top: 29%; transform: translate(-50%, -10px);
   font-size: 34px; font-weight: 800; letter-spacing: 0.02em;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
   opacity: 0; transition: opacity 0.2s, transform 0.2s;
