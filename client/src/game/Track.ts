@@ -1,21 +1,14 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import type { TrackLayout } from '@racing-sim/shared';
 import * as THREE from 'three';
 import { GRID, TRACK } from './config';
 import type { Assets } from './gfx/assets';
 import { buildScenery } from './gfx/scenery';
-import { buildTrackside, trackClearings } from './gfx/trackside';
+import { siteClearings } from './gfx/startSite';
+import { buildTrackside } from './gfx/trackside';
+import { THEMES } from './gfx/themes';
 import { analyseTrack, buildSurfaces } from './gfx/trackSurface';
-import { MAIN_CIRCUIT, type TrackLayout } from './trackLayout';
-
-export interface TrackSample {
-  position: THREE.Vector3;
-  /** Unit direction of travel (XZ plane). */
-  tangent: THREE.Vector3;
-  /** Unit vector to the driver's right (XZ plane). */
-  right: THREE.Vector3;
-  /** Signed curvature (rad/m), positive = left-hand corner. */
-  curvature: number;
-}
+import { sampleTrack, wallOffset, type TrackSample } from './trackLayout';
 
 export interface TrackLocation {
   /** Nearest centre-line sample. */
@@ -32,23 +25,24 @@ const SEARCH_WINDOW = 40;
  * (through gfx/) everything visible. Also answers "where on the track is this point?".
  */
 export class Track {
-  readonly layout: TrackLayout;
-  readonly samples: TrackSample[] = [];
+  readonly samples: TrackSample[];
   readonly length: number;
   readonly spawn: { position: THREE.Vector3; yaw: number };
   readonly halfWidth: number;
+  /** From the centre line to the walls (m). */
+  readonly wallOffset: number;
+  private readonly visuals = new THREE.Group();
+  private readonly colliders: RAPIER.Collider[] = [];
 
-  constructor(world: RAPIER.World, scene: THREE.Scene, assets: Assets, layout: TrackLayout = MAIN_CIRCUIT) {
-    this.layout = layout;
+  constructor(
+    private readonly world: RAPIER.World,
+    scene: THREE.Scene,
+    assets: Assets,
+    readonly layout: TrackLayout,
+  ) {
     this.halfWidth = layout.width / 2;
-
-    const curve = new THREE.CatmullRomCurve3(
-      layout.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
-      true,
-      'centripetal',
-    );
-    this.length = curve.getLength();
-    this.sampleCurve(curve);
+    this.wallOffset = wallOffset(layout);
+    ({ samples: this.samples, length: this.length } = sampleTrack(layout));
 
     // Start a little behind the line, facing along the track.
     const s = this.samples[this.samples.length - Math.round(12 / TRACK.sampleSpacing)];
@@ -57,9 +51,25 @@ export class Track {
       yaw: Math.atan2(-s.tangent.z, s.tangent.x),
     };
 
-    this.buildGround(world);
-    this.buildWalls(world);
-    this.buildVisuals(scene, assets);
+    this.buildGround();
+    this.buildWalls();
+    this.buildVisuals(assets);
+    scene.add(this.visuals);
+  }
+
+  /** Take the track out of the world and free its GPU memory. */
+  dispose(): void {
+    for (const c of this.colliders) this.world.removeCollider(c, false);
+    this.visuals.removeFromParent();
+    this.visuals.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      (o.geometry as THREE.BufferGeometry).dispose();
+      if (o instanceof THREE.InstancedMesh) o.dispose();
+      const material = o.material as THREE.Material;
+      // Photo textures belong to the shared assets; drawn ones (banner, fence) were made for this track.
+      for (const value of Object.values(material)) if (value instanceof THREE.CanvasTexture) value.dispose();
+      material.dispose();
+    });
   }
 
   /** Painted grid box number `slot` (0 = pole position), matching gfx/trackside.ts. */
@@ -102,42 +112,21 @@ export class Track {
 
   // ---------------------------------------------------------------- geometry
 
-  private sampleCurve(curve: THREE.CatmullRomCurve3): void {
-    const n = Math.round(this.length / TRACK.sampleSpacing);
-    for (let i = 0; i < n; i++) {
-      const u = i / n;
-      const position = curve.getPointAt(u);
-      const tangent = curve.getTangentAt(u).setY(0).normalize();
-      const right = new THREE.Vector3(-tangent.z, 0, tangent.x);
-      this.samples.push({ position, tangent, right, curvature: 0 });
-    }
-
-    // Signed curvature from the heading change between neighbours, lightly smoothed.
-    const spacing = this.length / n;
-    const raw = this.samples.map((s, i) => {
-      const t = this.samples[(i + 1) % n].tangent;
-      const cross = s.tangent.z * t.x - s.tangent.x * t.z;
-      return Math.atan2(cross, s.tangent.dot(t)) / spacing;
-    });
-    const r = 4;
-    this.samples.forEach((s, i) => {
-      let sum = 0;
-      for (let k = -r; k <= r; k++) sum += raw[(i + k + n) % n];
-      s.curvature = sum / (2 * r + 1);
-    });
-  }
-
   private bounds(margin: number): THREE.Box2 {
     const box = new THREE.Box2();
     for (const s of this.samples) box.expandByPoint(new THREE.Vector2(s.position.x, s.position.z));
     return box.expandByScalar(margin);
   }
 
-  private buildGround(world: RAPIER.World): void {
+  private collide(shape: RAPIER.ColliderDesc): void {
+    this.colliders.push(this.world.createCollider(shape));
+  }
+
+  private buildGround(): void {
     const box = this.bounds(400);
     const center = box.getCenter(new THREE.Vector2());
     const size = box.getSize(new THREE.Vector2());
-    world.createCollider(
+    this.collide(
       RAPIER.ColliderDesc.cuboid(size.x / 2, 0.5, size.y / 2)
         .setTranslation(center.x, -0.5, center.y)
         .setFriction(1),
@@ -145,10 +134,10 @@ export class Track {
   }
 
   /** Invisible wall segments; the visible barriers follow the same line (see gfx/trackside.ts). */
-  private buildWalls(world: RAPIER.World): void {
+  private buildWalls(): void {
     const n = this.samples.length;
     const step = 2; // samples per wall segment
-    const offset = this.halfWidth + TRACK.curbWidth + TRACK.runoff;
+    const offset = this.wallOffset;
     const h = TRACK.wallHeight;
     const t = TRACK.wallThickness;
     const q = new THREE.Quaternion();
@@ -164,7 +153,7 @@ export class Track {
         b.copy(sj.position).addScaledVector(sj.right, dir * offset);
         const len = a.distanceTo(b) + 0.4; // slight overlap closes gaps on the outside of corners
         q.setFromAxisAngle(UP, Math.atan2(-(b.z - a.z), b.x - a.x));
-        world.createCollider(
+        this.collide(
           RAPIER.ColliderDesc.cuboid(len / 2, h / 2, t / 2)
             .setTranslation((a.x + b.x) / 2, h / 2, (a.z + b.z) / 2)
             .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
@@ -174,13 +163,15 @@ export class Track {
     }
   }
 
-  private buildVisuals(scene: THREE.Scene, assets: Assets): void {
+  private buildVisuals(assets: Assets): void {
+    const scene = this.visuals;
     const rand = mulberry32(1337);
     const center = this.bounds(0).getCenter(new THREE.Vector2());
     const usage = analyseTrack(this);
-    buildSurfaces(scene, this, usage, assets, { center, half: 1500 });
-    buildTrackside(scene, this, usage, assets, rand);
-    buildScenery(scene, this, assets, center, trackClearings(this), rand);
+    const theme = THEMES[this.layout.theme];
+    buildSurfaces(scene, this, usage, assets, theme, { center, half: 1500 });
+    buildTrackside(scene, this, usage, assets, theme, rand);
+    buildScenery(scene, this, assets, theme, center, siteClearings(this, theme.site), rand);
   }
 }
 

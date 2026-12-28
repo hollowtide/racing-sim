@@ -17,7 +17,7 @@ const PROJECTED = new THREE.Vector3();
 
 /** Another player's car: model, smoothed motion and name tag. */
 export class RemoteCar {
-  readonly motion = new RemoteMotion();
+  motion = new RemoteMotion();
   readonly object = new THREE.Group();
   private readonly model: CarModel;
   private readonly tag = document.createElement('div');
@@ -45,6 +45,12 @@ export class RemoteCar {
 
   setName(name: string): void {
     if (this.tag.textContent !== name) this.tag.textContent = name;
+  }
+
+  /** Forget where the car was (the track has changed). */
+  restart(): void {
+    this.motion = new RemoteMotion();
+    this.hide();
   }
 
   hide(): void {

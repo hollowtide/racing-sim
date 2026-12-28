@@ -1,4 +1,5 @@
 import { MAX_NAME_LENGTH, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from './rules';
+import { DEFAULT_TRACK, findTrack } from './tracks';
 
 /** One car at one moment. `time` is server time in milliseconds. */
 export interface CarState {
@@ -34,12 +35,19 @@ export interface PlayerInfo {
   online: boolean;
 }
 
+/** The player who has been in the room the longest and is connected chooses the track. */
+export function hostOf<T extends { online: boolean }>(players: readonly T[]): T | undefined {
+  return players.find((p) => p.online);
+}
+
 export type ClientMessage =
   | { t: 'ping'; c: number }
-  | { t: 'create'; v: number; name: string }
+  | { t: 'create'; v: number; name: string; track: string }
   /** `token` (from an earlier welcome) takes back the same place after a lost connection. */
   | { t: 'join'; v: number; name: string; room: string; token?: string }
   | { t: 'leave' }
+  /** The host moves everyone to another track. */
+  | { t: 'track'; track: string }
   | { t: 'state'; s: WireState }
   | { t: 'lap'; time: number };
 
@@ -48,7 +56,9 @@ export type ErrorCode = 'version' | 'no-room' | 'room-full' | 'server-full';
 export type ServerMessage =
   /** `c` echoed from the ping, `s` = server time (ms). */
   | { t: 'pong'; c: number; s: number }
-  | { t: 'welcome'; room: string; id: number; token: string; players: PlayerInfo[] }
+  | { t: 'welcome'; room: string; track: string; id: number; token: string; players: PlayerInfo[] }
+  /** New track; lap times start over. */
+  | { t: 'track'; track: string; players: PlayerInfo[] }
   | { t: 'players'; players: PlayerInfo[] }
   /** Latest states as [player id, ...state]. */
   | { t: 'states'; s: number[][] }
@@ -98,13 +108,19 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case 'ping':
       return number(m.c) ? { t: 'ping', c: m.c } : null;
     case 'create':
-      return number(m.v) && typeof m.name === 'string' ? { t: 'create', v: m.v, name: cleanName(m.name) } : null;
+      if (!number(m.v) || typeof m.name !== 'string') return null;
+      // Clients from before there were tracks still have to get as far as the version check.
+      return { t: 'create', v: m.v, name: cleanName(m.name), track: (findTrack(m.track) ?? DEFAULT_TRACK).id };
     case 'join':
       if (!number(m.v) || typeof m.name !== 'string' || typeof m.room !== 'string') return null;
       if (m.token !== undefined && typeof m.token !== 'string') return null;
       return { t: 'join', v: m.v, name: cleanName(m.name), room: cleanRoomCode(m.room), token: m.token };
     case 'leave':
       return { t: 'leave' };
+    case 'track': {
+      const track = findTrack(m.track);
+      return track ? { t: 'track', track: track.id } : null;
+    }
     case 'state':
       return decodeState(m.s) ? { t: 'state', s: m.s as WireState } : null;
     case 'lap':

@@ -1,24 +1,32 @@
 import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
+import type { SkyName } from './themes';
 
-/** Surface textures; colour maps are sRGB, the rest is linear data. */
-export interface Assets {
-  /** Half-dome sky photo, encoded as sqrt(radiance / SKY_RANGE). */
-  sky: THREE.Texture;
+/** Colour maps are sRGB, the rest is linear data. */
+const TEXTURES = {
+  asphaltColor: 'asphalt_color', asphaltNormal: 'asphalt_normal', asphaltRough: 'asphalt_rough',
+  grassColor: 'grass_color', grassNormal: 'grass_normal',
+  mossColor: 'moss_color', mossNormal: 'moss_normal',
+  sandColor: 'sand_color', sandNormal: 'sand_normal',
+  gravelColor: 'gravel_color', gravelNormal: 'gravel_normal',
+  concreteColor: 'concrete_color', concreteNormal: 'concrete_normal',
+  woodColor: 'wood_color', woodNormal: 'wood_normal',
+  ironColor: 'iron_color', ironNormal: 'iron_normal',
+  rockColor: 'rock_color', rockNormal: 'rock_normal',
+  treesColor: 'trees_color', treesAlpha: 'trees_alpha',
+  desertColor: 'desert_color', desertAlpha: 'desert_alpha',
+} as const;
+
+const SKIES: Record<SkyName, string> = { partlyCloudy: 'sky', mist: 'sky_mist', clear: 'sky_clear', sunset: 'sky_sunset' };
+
+export interface Sky {
+  /** Upper half of the sky, encoded as sqrt(radiance / SKY_RANGE). */
+  dome: THREE.Texture;
   /** Equirectangular HDR used for reflections and ambient light. */
-  skyLight: THREE.DataTexture;
-  asphaltColor: THREE.Texture;
-  asphaltNormal: THREE.Texture;
-  asphaltRough: THREE.Texture;
-  grassColor: THREE.Texture;
-  grassNormal: THREE.Texture;
-  gravelColor: THREE.Texture;
-  gravelNormal: THREE.Texture;
-  concreteColor: THREE.Texture;
-  concreteNormal: THREE.Texture;
-  treesColor: THREE.Texture;
-  treesAlpha: THREE.Texture;
+  light: THREE.DataTexture;
 }
+
+export type Assets = Record<keyof typeof TEXTURES, THREE.Texture> & { skies: Record<SkyName, Sky> };
 
 export async function loadAssets(onProgress: (fraction: number) => void): Promise<Assets> {
   const base = `${import.meta.env.BASE_URL}assets/`;
@@ -32,35 +40,28 @@ export async function loadAssets(onProgress: (fraction: number) => void): Promis
       return v;
     });
   };
-  const texture = async (name: string, kind: 'color' | 'data', repeat = true) => {
-    const tex = await track(loader.loadAsync(`${base}${name}.webp`));
-    tex.colorSpace = kind === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    if (repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const all = async <K extends string, V, R>(entries: Record<K, V>, load: (value: V) => Promise<R>) =>
+    Object.fromEntries(await Promise.all(Object.entries<V>(entries).map(async ([k, v]) => [k, await load(v)]))) as Record<K, R>;
+
+  const texture = async (file: string) => {
+    const tex = await track(loader.loadAsync(`${base}${file}.webp`));
+    if (file.endsWith('_color')) tex.colorSpace = THREE.SRGBColorSpace;
+    const atlas = file.startsWith('trees') || file.startsWith('desert');
+    if (!atlas) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = 12;
     return tex;
   };
-
-  const [
-    sky, skyLight, asphaltColor, asphaltNormal, asphaltRough, grassColor, grassNormal,
-    gravelColor, gravelNormal, concreteColor, concreteNormal, treesColor, treesAlpha,
-  ] = await Promise.all([
-    texture('sky', 'data', false),
-    track(new HDRLoader().setDataType(THREE.FloatType).loadAsync(`${base}sky_light.hdr`)),
-    texture('asphalt_color', 'color'),
-    texture('asphalt_normal', 'data'),
-    texture('asphalt_rough', 'data'),
-    texture('grass_color', 'color'),
-    texture('grass_normal', 'data'),
-    texture('gravel_color', 'color'),
-    texture('gravel_normal', 'data'),
-    texture('concrete_color', 'color'),
-    texture('concrete_normal', 'data'),
-    texture('trees_color', 'color', false),
-    texture('trees_alpha', 'data', false),
-  ]);
-
-  return {
-    sky, skyLight, asphaltColor, asphaltNormal, asphaltRough, grassColor, grassNormal,
-    gravelColor, gravelNormal, concreteColor, concreteNormal, treesColor, treesAlpha,
+  const sky = async (file: string): Promise<Sky> => {
+    const [dome, light] = await Promise.all([
+      track(loader.loadAsync(`${base}${file}.webp`)),
+      track(new HDRLoader().setDataType(THREE.FloatType).loadAsync(`${base}${file}_light.hdr`)),
+    ]);
+    dome.wrapS = THREE.RepeatWrapping;
+    dome.generateMipmaps = false;
+    dome.minFilter = THREE.LinearFilter;
+    return { dome, light };
   };
+
+  const [textures, skies] = await Promise.all([all(TEXTURES, texture), all(SKIES, sky)]);
+  return { ...textures, skies };
 }

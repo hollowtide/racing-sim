@@ -1,4 +1,4 @@
-import { encodeState, MAX_PLAYERS, type ServerMessage } from '@racing-sim/shared';
+import { encodeState, lapLimits, MAX_PLAYERS, TRACKS, type ServerMessage } from '@racing-sim/shared';
 import { describe, expect, it } from 'vitest';
 import { KEEP_PLACE, Room, type Peer, type Player } from './Room';
 
@@ -77,6 +77,23 @@ describe('Room', () => {
     expect(player.state).toBeNull();
   });
 
+  it('lets only the host change the track, and starts the times over', () => {
+    const room = new Room('TEST', 0);
+    const [first, second] = [peer(), peer()];
+    const a = room.join(first.p, 'A', undefined, 0)!;
+    const b = room.join(second.p, 'B', undefined, 0)!;
+    b.best = 50;
+    expect(room.setTrack(b, TRACKS[1], 10)).toBe(false);
+    expect(room.setTrack(a, TRACKS[1], 10)).toBe(true);
+    expect(second.last('track')).toMatchObject({ track: TRACKS[1].id, players: [{ best: null }, { best: null }] });
+    // The next player takes over while the host is away.
+    room.disconnect(a, 20);
+    expect(room.setTrack(b, TRACKS[2], 30)).toBe(true);
+    const late = peer();
+    room.join(late.p, 'C', undefined, 40);
+    expect(late.last('welcome')!.track).toBe(TRACKS[2].id);
+  });
+
   describe('laps', () => {
     it('accepts a driven lap and tells everyone', () => {
       const room = new Room('TEST', 0);
@@ -107,6 +124,17 @@ describe('Room', () => {
       const t = drive(room, player, 0, 1400);
       const end = drive(room, player, t + 33, 300); // jumped back to the start
       expect(room.lap(player, 32, end)).toBe(false);
+    });
+
+    it('judges laps by the length of the track', () => {
+      const short = TRACKS.reduce((a, b) => (lapLimits(b).distance < lapLimits(a).distance ? b : a));
+      for (const [track, ok] of [[short, true], [TRACKS[0], false]] as const) {
+        const room = new Room('TEST', 0, track);
+        const player = room.join(peer().p, 'A', undefined, 0)!;
+        const metres = lapLimits(short).distance + 60;
+        const t = drive(room, player, 0, metres);
+        expect(room.lap(player, t / 1000, t)).toBe(ok);
+      }
     });
   });
 });

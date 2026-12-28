@@ -127,12 +127,11 @@ export const AUDIO = {
   masterVolume: 0.32,
 };
 
+/** The same on every track; the rest is in shared/src/tracks.ts. */
 export const TRACK = {
   /** Distance between centre-line samples (m). */
   sampleSpacing: 2,
   curbWidth: 1.2,
-  /** Grass between the road edge (incl. curbs) and the wall (m). */
-  runoff: 5,
   wallHeight: 1,
   wallThickness: 0.6,
   /** Tyre grip multiplier on grass. */

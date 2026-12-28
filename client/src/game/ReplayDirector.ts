@@ -139,7 +139,7 @@ function pickSite(motion: LapMotion, track: Track, sites: Site[], recent: Site[]
 /** Look for camera positions around the whole circuit and check what each of them can see. */
 export function findSites(track: Track): Site[] {
   const n = track.samples.length;
-  const wall = track.halfWidth + TRACK.curbWidth + TRACK.runoff;
+  const wall = track.wallOffset;
   const reach = Math.ceil(MAX_VIEW_DISTANCE / TRACK.sampleSpacing);
   const sites: Site[] = [];
   const car = new THREE.Vector3();

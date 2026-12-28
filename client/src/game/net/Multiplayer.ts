@@ -1,4 +1,4 @@
-import { cleanName, cleanRoomCode, STATE_RATE, type CarState, type PlayerInfo } from '@racing-sim/shared';
+import { cleanName, cleanRoomCode, hostOf, STATE_RATE, type CarState, type PlayerInfo, type TrackLayout } from '@racing-sim/shared';
 import type * as THREE from 'three';
 import type { Car } from '../Car';
 import { LIVERIES, type Livery } from '../CarModel';
@@ -16,7 +16,10 @@ const PLACE_KEY = 'racing-sim:room';
 
 export interface GameHooks {
   /** Joined a room: get the car ready in its colours on its grid slot. */
-  enter(slot: number, livery: Livery): void;
+  enter(slot: number, livery: Livery, track: TrackLayout): void;
+  setTrack(track: TrackLayout): void;
+  /** The track the player is on now. */
+  currentTrack(): TrackLayout;
   exit(): void;
   message(text: string): void;
 }
@@ -47,7 +50,7 @@ export class Multiplayer {
     private readonly hooks: GameHooks,
   ) {
     this.panel = new RoomPanel(localStorage.getItem(NAME_KEY) ?? '', {
-      create: (name) => this.session.create(this.rememberName(name)),
+      create: (name) => this.session.create(this.rememberName(name), this.hooks.currentTrack()),
       join: (room, name) => this.session.join(room, this.rememberName(name)),
       cancel: () => this.session.status === 'connecting' && this.session.leave(),
       leave: () => this.leave(),
@@ -57,7 +60,8 @@ export class Multiplayer {
     this.session = new Session(serverUrl(), {
       status: (status) => this.panel.setStatus(status),
       waking: () => this.panel.showProgress('Starting the server. This can take a minute…'),
-      joined: (room, self) => this.joined(room, self),
+      joined: (room, self, track) => this.joined(room, self, track),
+      track: (track) => this.changeTrack(track),
       players: (players) => this.setPlayers(players),
       state: (id, state) => this.cars.get(id)?.motion.push(state, this.session.now()),
       lap: (id, time, best) => this.lapDone(id, time, best),
@@ -89,6 +93,17 @@ export class Multiplayer {
     this.session.sendState(s);
   }
 
+  /** Who decides about the track: null outside a room, otherwise the host. */
+  get host(): { name: string; isSelf: boolean } | null {
+    const host = this.panel.isInRoom ? hostOf(this.players) : undefined;
+    return host ? { name: host.name, isSelf: host.id === this.session.id } : null;
+  }
+
+  /** Ask the server to move the room to another track; it answers everyone. */
+  requestTrack(track: TrackLayout): void {
+    this.session.sendTrack(track);
+  }
+
   sendLap(time: number): void {
     this.session.sendLap(time);
   }
@@ -109,14 +124,20 @@ export class Multiplayer {
 
   // ---------------------------------------------------------------- room
 
-  private joined(room: string, self: PlayerInfo): void {
+  private joined(room: string, self: PlayerInfo, track: TrackLayout): void {
     const returning = this.panel.isInRoom;
     sessionStorage.setItem(PLACE_KEY, JSON.stringify({ room, token: this.session.token }));
     history.replaceState(null, '', roomLink(room));
     this.panel.enterRoom(room);
     // After a short network drop the player just keeps driving.
-    if (returning) this.hooks.message('Back online');
-    else this.hooks.enter(self.slot, LIVERIES[self.slot]);
+    if (!returning) this.hooks.enter(self.slot, LIVERIES[self.slot], track);
+    else if (track !== this.hooks.currentTrack()) this.changeTrack(track);
+    else this.hooks.message('Back online');
+  }
+
+  private changeTrack(track: TrackLayout): void {
+    this.hooks.setTrack(track);
+    for (const car of this.cars.values()) car.restart();
   }
 
   private setPlayers(players: PlayerInfo[]): void {

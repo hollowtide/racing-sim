@@ -1,50 +1,47 @@
-export interface TrackLayout {
-  /** Used as the key for stored best laps. */
-  id: string;
-  name: string;
-  /** Road width (m). */
-  width: number;
-  /**
-   * Centre-line control points [x, z] in metres, in driving order.
-   * The first point is the start/finish line. A closed Catmull-Rom spline runs through them.
-   */
-  points: ReadonlyArray<readonly [number, number]>;
+import type { TrackLayout } from '@racing-sim/shared';
+import * as THREE from 'three';
+import { TRACK } from './config';
+
+export interface TrackSample {
+  position: THREE.Vector3;
+  /** Unit direction of travel (XZ plane). */
+  tangent: THREE.Vector3;
+  /** Unit vector to the driver's right (XZ plane). */
+  right: THREE.Vector3;
+  /** Signed curvature (rad/m), positive = left-hand corner. */
+  curvature: number;
 }
 
-/**
- * ~2 km clockwise circuit: long start straight into a right-hand hairpin, a flowing
- * left sweeper, a fast right-hand loop, esses, and a chicane before the last corner.
- */
-export const MAIN_CIRCUIT: TrackLayout = {
-  id: 'main-v2',
-  name: 'Main Circuit',
-  width: 12,
-  points: [
-    [0, 0],
-    [180, 0],
-    [260, 0],
-    [300, 20],
-    [305, 60],
-    [275, 80],
-    [220, 75],
-    [170, 95],
-    [140, 140],
-    [150, 200],
-    [200, 240],
-    [260, 250],
-    [300, 280],
-    [280, 330],
-    [220, 340],
-    [120, 320],
-    [60, 280],
-    [20, 300],
-    [-40, 340],
-    [-110, 320],
-    [-140, 260],
-    [-120, 190],
-    [-150, 130],
-    [-160, 60],
-    [-120, 10],
-    [-60, 0],
-  ],
-};
+/** Turn a layout's control points into evenly spaced centre-line samples. */
+export function sampleTrack(layout: TrackLayout): { samples: TrackSample[]; length: number } {
+  const curve = new THREE.CatmullRomCurve3(
+    layout.points.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    true,
+    'centripetal',
+  );
+  const length = curve.getLength();
+  const n = Math.round(length / TRACK.sampleSpacing);
+  const samples: TrackSample[] = Array.from({ length: n }, (_, i) => {
+    const tangent = curve.getTangentAt(i / n).setY(0).normalize();
+    return { position: curve.getPointAt(i / n), tangent, right: new THREE.Vector3(-tangent.z, 0, tangent.x), curvature: 0 };
+  });
+
+  // Signed curvature from the heading change between neighbours, lightly smoothed.
+  const raw = samples.map((s, i) => {
+    const t = samples[(i + 1) % n].tangent;
+    const cross = s.tangent.z * t.x - s.tangent.x * t.z;
+    return Math.atan2(cross, s.tangent.dot(t)) / (length / n);
+  });
+  const r = 4;
+  samples.forEach((s, i) => {
+    let sum = 0;
+    for (let k = -r; k <= r; k++) sum += raw[(i + k + n) % n];
+    s.curvature = sum / (2 * r + 1);
+  });
+  return { samples, length };
+}
+
+/** From the centre line to the walls (m). */
+export function wallOffset(layout: TrackLayout): number {
+  return layout.width / 2 + TRACK.curbWidth + layout.runoff;
+}

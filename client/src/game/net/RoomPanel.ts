@@ -1,4 +1,4 @@
-import { cleanRoomCode, ROOM_CODE_LENGTH, type PlayerInfo } from '@racing-sim/shared';
+import { cleanRoomCode, hostOf, ROOM_CODE_LENGTH, type PlayerInfo } from '@racing-sim/shared';
 import { LIVERIES } from '../CarModel';
 import { formatLapTime } from '../LapTimer';
 import type { SessionStatus } from './Session';
@@ -101,6 +101,7 @@ export class RoomPanel {
 
   /** Fastest lap first, then those without a time in the order they joined. */
   setPlayers(players: PlayerInfo[], self: number): void {
+    const host = hostOf(players);
     const sorted = [...players].sort((a, b) => (a.best ?? Infinity) - (b.best ?? Infinity) || a.id - b.id);
     this.list.replaceChildren(
       ...sorted.map((p, i) => {
@@ -118,7 +119,15 @@ export class RoomPanel {
         const time = document.createElement('span');
         time.className = 'time';
         time.textContent = p.best === null ? '–' : formatLapTime(p.best);
-        row.append(colours, name, time);
+        row.append(colours, name);
+        if (p === host) {
+          const badge = document.createElement('span');
+          badge.className = 'host';
+          badge.textContent = 'host';
+          badge.title = 'Chooses the track';
+          row.append(badge);
+        }
+        row.append(time);
         return row;
       }),
     );

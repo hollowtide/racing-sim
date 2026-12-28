@@ -101,7 +101,7 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ff
 
 /* TV overlay: only the replay panel, speed and the sound button stay on screen. */
 #hud.replay #replay { display: block; }
-#hud.replay :is(#laps, #delta, #shift-lights, #help, #online, #room, #tags) { display: none; }
+#hud.replay :is(#laps, #delta, #shift-lights, #help, #track, #online, #room, #tags) { display: none; }
 
 /* ---------------------------------------------------------------- multiplayer */
 
@@ -122,6 +122,7 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ff
 #room-players .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #room-players .self .name { font-weight: 700; }
 #room-players .away { opacity: 0.45; }
+#room-players .host { padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 1.5; background: rgba(255, 255, 255, 0.16); }
 #room-players .time { margin-left: auto; font-variant-numeric: tabular-nums; }
 #room-players .fastest .time { color: #c08cff; }
 .colours { flex: none; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.35); }
@@ -135,12 +136,13 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ff
   font-size: 13px; font-weight: 600; background: rgba(12, 16, 24, 0.6); will-change: transform;
 }
 
-#lobby {
-  width: min(420px, calc(100vw - 32px)); padding: 22px 24px; border: 0; border-radius: 12px;
+dialog {
+  padding: 22px 24px; border: 0; border-radius: 12px;
   color: #fff; background: #1b2029; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
 }
-#lobby::backdrop { background: rgba(8, 10, 14, 0.55); }
-#lobby h2 { margin: 0 0 16px; font-size: 20px; }
+#lobby { width: min(420px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(8, 10, 14, 0.55); }
+dialog h2 { margin: 0 0 16px; font-size: 20px; }
 #lobby label { display: grid; gap: 6px; margin-bottom: 14px; font-size: 14px; }
 #lobby input {
   font: inherit; font-size: 16px; padding: 9px 11px; color: #fff; background: #10141b;
@@ -150,9 +152,41 @@ body { font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; color: #ff
 #lobby-code::placeholder { opacity: 0.35; }
 #lobby-error { min-height: 1.4em; margin: 0 0 10px; font-size: 14px; color: #ff9d8f; }
 #lobby-error.progress { color: #cfd8e6; }
-#lobby .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-#lobby .actions button { font: inherit; font-size: 15px; padding: 9px 14px; border: 0; border-radius: 7px; cursor: pointer; color: #fff; background: #323b4a; }
-#lobby .actions button:hover { background: #3f4a5c; }
+dialog .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+dialog .actions button { font: inherit; font-size: 15px; padding: 9px 14px; border: 0; border-radius: 7px; cursor: pointer; color: #fff; background: #323b4a; }
+dialog .actions button:hover { background: #3f4a5c; }
 #lobby .actions .primary { background: #c93c10; }
 #lobby .actions .primary:hover { background: #dd4615; }
 #lobby button:disabled { opacity: 0.5; cursor: default; }
+
+/* ---------------------------------------------------------------- tracks */
+
+#track { position: absolute; top: 68px; right: 16px; height: 44px; padding: 0 16px; font-size: 15px; }
+#track:hover { background: rgba(12, 16, 24, 0.75); }
+#track .label { margin-right: 6px; opacity: 0.7; font-size: 13px; }
+
+#tracks { width: min(760px, calc(100vw - 32px)); }
+#tracks h2 { margin-bottom: 12px; }
+#track-note { margin: 0 0 12px; font-size: 14px; color: #cfd8e6; }
+#track-note:empty { display: none; }
+#track-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.track-card {
+  display: grid; gap: 4px; padding: 14px; text-align: left; font: inherit; font-size: 14px; cursor: pointer;
+  color: #fff; background: #262e3b; border: 2px solid transparent; border-radius: 10px;
+}
+.track-card:hover:enabled { background: #303a4a; }
+.track-card:disabled { opacity: 0.45; cursor: default; }
+.track-card[aria-current] { border-color: #dd4615; }
+.track-card b { font-size: 17px; }
+.track-card .about { min-height: 2.6em; line-height: 1.3; color: #cfd8e6; }
+.track-card .facts { font-variant-numeric: tabular-nums; }
+.track-card .picture {
+  position: relative; aspect-ratio: 16 / 9; margin-bottom: 6px; border-radius: 6px;
+  background: #10141b center / cover;
+}
+.track-card svg {
+  position: absolute; right: 6px; bottom: 6px; width: 42%; padding: 2px;
+  background: rgb(16 20 27 / 0.72); border-radius: 5px;
+}
+.track-card .road { fill: none; stroke: #e8ecf2; stroke-width: 6; stroke-linejoin: round; }
+.track-card .start { fill: #ff6a35; stroke: #262e3b; stroke-width: 1.5; }

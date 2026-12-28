@@ -1,6 +1,6 @@
 import {
-  CLOSE_REPLACED, decodeState, encodeState, PROTOCOL_VERSION,
-  type CarState, type ClientMessage, type ErrorCode, type PlayerInfo, type ServerMessage,
+  CLOSE_REPLACED, decodeState, encodeState, findTrack, PROTOCOL_VERSION,
+  type CarState, type ClientMessage, type ErrorCode, type PlayerInfo, type ServerMessage, type TrackLayout,
 } from '@racing-sim/shared';
 
 export type SessionStatus = 'offline' | 'connecting' | 'online' | 'reconnecting';
@@ -11,7 +11,9 @@ export interface SessionEvents {
   /** The first connection is taking long: the server is probably starting up. */
   waking(): void;
   /** Entered a room (first time or after a reconnect). */
-  joined(room: string, self: PlayerInfo): void;
+  joined(room: string, self: PlayerInfo, track: TrackLayout): void;
+  /** The host changed the track. */
+  track(track: TrackLayout): void;
   players(players: PlayerInfo[]): void;
   state(id: number, state: CarState): void;
   lap(id: number, time: number, best: boolean): void;
@@ -73,8 +75,8 @@ export class Session {
     fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(() => {});
   }
 
-  create(name: string): void {
-    this.start({ t: 'create', v: PROTOCOL_VERSION, name });
+  create(name: string, track: TrackLayout): void {
+    this.start({ t: 'create', v: PROTOCOL_VERSION, name, track: track.id });
   }
 
   join(room: string, name: string, token?: string): void {
@@ -104,6 +106,10 @@ export class Session {
   sendState(state: CarState): void {
     // With a backlog the state would arrive too late to be useful anyway.
     if (this.status === 'online' && this.socket!.bufferedAmount < 4096) this.send({ t: 'state', s: encodeState(state) });
+  }
+
+  sendTrack(track: TrackLayout): void {
+    if (this.status === 'online') this.send({ t: 'track', track: track.id });
   }
 
   sendLap(time: number): void {
@@ -166,6 +172,8 @@ export class Session {
         break;
       }
       case 'welcome': {
+        const track = findTrack(m.track);
+        if (!track) return this.fail('version');
         window.clearTimeout(this.connectTimer);
         window.clearTimeout(this.noticeTimer);
         this.retries = 0;
@@ -174,7 +182,14 @@ export class Session {
         const self = m.players.find((p) => p.id === m.id)!;
         this.place = { room: m.room, name: self.name, token: m.token };
         this.setStatus('online');
-        this.events.joined(m.room, self);
+        this.events.joined(m.room, self, track);
+        this.events.players(m.players);
+        break;
+      }
+      case 'track': {
+        const track = findTrack(m.track);
+        if (!track) return this.fail('version');
+        this.events.track(track);
         this.events.players(m.players);
         break;
       }

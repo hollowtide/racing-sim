@@ -1,5 +1,5 @@
 import {
-  CLOSE_FLOOD, CLOSE_REPLACED, parseClientMessage, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, STATE_RATE,
+  CLOSE_FLOOD, CLOSE_REPLACED, findTrack, parseClientMessage, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH, STATE_RATE,
   type ClientMessage,
 } from '@racing-sim/shared';
 import { randomInt } from 'node:crypto';
@@ -80,7 +80,7 @@ export async function startServer(options: ServerOptions): Promise<{ port: numbe
         if (!target) return send(peer, { t: 'error', code: 'no-room' });
       } else {
         if (rooms.size >= maxRooms) return send(peer, { t: 'error', code: 'server-full' });
-        target = new Room(newCode(rooms), now());
+        target = new Room(newCode(rooms), now(), findTrack(message.track));
         rooms.set(target.code, target);
       }
       player = target.join(peer, message.name, token, now());
@@ -114,6 +114,9 @@ export async function startServer(options: ServerOptions): Promise<{ port: numbe
         case 'leave':
           if (room && player) room.leave(player, t);
           room = player = null;
+          return;
+        case 'track':
+          if (room && player) room.setTrack(player, findTrack(message.track)!, t);
           return;
         case 'state':
           if (room && player) room.setState(player, message.s, t);

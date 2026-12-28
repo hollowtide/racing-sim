@@ -17,6 +17,7 @@
         <div class="row"><span class="label">Laps</span><span id="lap-count">0</span></div>
       </div>
       <div id="delta" class="panel" title="Gap to the ghost"></div>
+      <button id="track" class="panel" type="button" tabindex="-1" title="Change track"><span class="label">Track</span> <span id="track-name"></span></button>
       <button id="online" class="panel" type="button" tabindex="-1">Multiplayer</button>
       <div id="room" class="panel">
         <div class="row"><span class="label">Room</span><b id="room-code"></b><span id="room-status"></span></div>
@@ -49,6 +50,12 @@
       </div>
       <div id="help" class="panel">W/S – gas / brake (hold S to reverse) · A/D – steer · Space – handbrake · R – reset · G – ghost · T – replay · M – sound</div>
     </div>
+    <dialog id="tracks" aria-labelledby="tracks-title">
+      <h2 id="tracks-title">Choose a track</h2>
+      <p id="track-note"></p>
+      <div id="track-list"></div>
+      <div class="actions"><button id="tracks-close" type="button">Close</button></div>
+    </dialog>
     <dialog id="lobby">
       <form method="dialog">
         <h2>Multiplayer</h2>

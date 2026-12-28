@@ -35,11 +35,12 @@ const v = PROTOCOL_VERSION;
 
 it('lets two players meet and see each other move', async () => {
   const [a, b] = [await connect(), await connect()];
-  a.send({ t: 'create', v, name: 'Ala' });
+  a.send({ t: 'create', v, name: 'Ala', track: 'pinewood' });
   const hello = await a.next('welcome');
   b.send({ t: 'join', v, name: 'Olek', room: hello.room.toLowerCase() });
   const joined = await b.next('welcome');
   expect(joined.players.map((p) => p.name)).toEqual(['Ala', 'Olek']);
+  expect(joined.track).toBe('pinewood');
   expect((await a.next('players')).players).toHaveLength(2);
 
   a.send({ t: 'ping', c: 7 });
@@ -67,7 +68,7 @@ it('explains why joining failed', async () => {
   const a = await connect();
   a.send({ t: 'join', v, name: 'A', room: 'ZZZZ' });
   expect((await a.next('error')).code).toBe('no-room');
-  a.send({ t: 'create', v: v + 1, name: 'A' });
+  a.send(JSON.stringify({ t: 'create', v: v - 1, name: 'A' })); // an older client doesn't send a track
   expect((await a.next('error')).code).toBe('version');
   a.socket.close();
 });

@@ -29,8 +29,7 @@ export class LapTimer {
       { length: checkpointCount },
       (_, i) => Math.round(((i + 1) / (checkpointCount + 1)) * sampleCount),
     );
-    const stored = Number(localStorage.getItem(storageKey));
-    this.best = stored > 0 ? stored : null;
+    this.best = storedBest(storageKey);
   }
 
   /** Call once per physics step with the car's current track sample index. */
@@ -91,6 +90,11 @@ export class LapTimer {
     }
     return { type: 'completed', time, isBest };
   }
+}
+
+export function storedBest(storageKey: string): number | null {
+  const stored = Number(localStorage.getItem(storageKey));
+  return stored > 0 ? stored : null;
 }
 
 /** 83.456 -> "1:23.456" */

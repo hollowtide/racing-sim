@@ -1,4 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { DEFAULT_TRACK, findTrack, type TrackLayout } from '@racing-sim/shared';
 import * as THREE from 'three';
 import { Car } from './Car';
 import { DEFAULT_LIVERY } from './CarModel';
@@ -7,17 +8,21 @@ import { ENGINE, GEARBOX, GRAVITY, PHYSICS_DT } from './config';
 import { EngineAudio } from './EngineAudio';
 import type { Assets } from './gfx/assets';
 import { Environment } from './gfx/environment';
+import { THEMES } from './gfx/themes';
 import { PostProcessing } from './gfx/PostProcessing';
 import { GhostCar } from './GhostCar';
 import { GhostLap, GhostRecorder, type GhostPose } from './GhostLap';
 import { Hud } from './Hud';
 import { KeyboardInput } from './Input';
 import { Multiplayer } from './net/Multiplayer';
-import { LapTimer, type LapEvent } from './LapTimer';
+import { LapTimer, storedBest, type LapEvent } from './LapTimer';
 import { Replay } from './Replay';
 import { findSites, ReplayDirector } from './ReplayDirector';
 import { Track } from './Track';
+import { TrackPicker } from './TrackPicker';
 
+const TRACK_KEY = 'racing-sim:track';
+const bestKey = (track: TrackLayout) => `racing-sim:best:${track.id}`;
 const GHOST_HIDDEN_KEY = 'racing-sim:ghost-hidden';
 /** Speed of sound (m/s), for the Doppler shift heard from trackside cameras. */
 const SOUND_SPEED = 343;
@@ -30,8 +35,8 @@ const SLOW_FRAME = 1 / 54;
 export class Game {
   readonly world: RAPIER.World;
   readonly car: Car;
-  readonly track: Track;
-  readonly lapTimer: LapTimer;
+  track!: Track;
+  lapTimer!: LapTimer;
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -43,10 +48,9 @@ export class Game {
   private readonly audio = new EngineAudio();
 
   private readonly ghostCar: GhostCar;
-  private readonly recorder: GhostRecorder;
-  private readonly ghostKey: string;
+  private recorder!: GhostRecorder;
   /** Fastest recorded lap. Kept apart from the best time, which may have no recording. */
-  private ghost: GhostLap | null;
+  private ghost: GhostLap | null = null;
   private ghostHidden = localStorage.getItem(GHOST_HIDDEN_KEY) === '1';
   /** Seconds behind (+) / ahead of (−) the ghost at the last track sample reached. */
   private ghostDelta: number | null = null;
@@ -61,6 +65,19 @@ export class Game {
   private waitingForPlayer = false;
 
   private readonly multiplayer: Multiplayer;
+  private readonly picker = new TrackPicker(
+    () => {
+      const host = this.multiplayer.host;
+      return {
+        current: this.track.layout,
+        best: (track) => storedBest(bestKey(track)),
+        locked: host && !host.isSelf ? `Only the host (${host.name}) can change the track in this room.` : null,
+      };
+    },
+    (track) => this.chooseTrack(track),
+  );
+  /** Our place on the starting grid of a multiplayer room. */
+  private gridSlot: number | null = null;
 
   private pixelRatio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
   private measured = { time: 0, frames: 0 };
@@ -72,7 +89,7 @@ export class Game {
 
   constructor(
     private readonly container: HTMLElement,
-    assets: Assets,
+    private readonly assets: Assets,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); // MSAA happens in the HDR target
     this.renderer.shadowMap.enabled = true;
@@ -84,13 +101,8 @@ export class Game {
     this.world = new RAPIER.World({ x: 0, y: GRAVITY, z: 0 });
     this.world.timestep = PHYSICS_DT;
 
-    this.track = new Track(this.world, this.scene, assets);
+    this.buildTrack(findTrack(localStorage.getItem(TRACK_KEY)) ?? DEFAULT_TRACK);
     this.car = new Car(this.world, this.scene, this.track.spawn);
-    this.lapTimer = new LapTimer(this.track.samples.length, `racing-sim:best:${this.track.layout.id}`);
-
-    this.ghostKey = `racing-sim:ghost:${this.track.layout.id}`;
-    this.ghost = GhostLap.parse(localStorage.getItem(this.ghostKey), this.track.samples.length);
-    this.recorder = new GhostRecorder(this.track.samples.length);
     this.ghostCar = new GhostCar(this.scene);
 
     this.chase = new ChaseCamera(new THREE.PerspectiveCamera(62, 1, 0.4, 3000));
@@ -100,16 +112,21 @@ export class Game {
     this.resize();
 
     this.multiplayer = new Multiplayer(this.scene, {
-      enter: (slot, livery) => {
-        this.stopReplay();
+      enter: (slot, livery, layout) => {
+        this.gridSlot = slot;
         this.car.setLivery(livery);
-        this.car.setSpawn(this.track.gridSlot(slot));
-        this.resetCar();
+        this.setTrack(layout);
       },
       exit: () => {
+        this.gridSlot = null;
         this.car.setLivery(DEFAULT_LIVERY);
         this.car.setSpawn(this.track.spawn);
       },
+      setTrack: (layout) => {
+        this.setTrack(layout);
+        this.hud.show(layout.name);
+      },
+      currentTrack: () => this.track.layout,
       message: (text) => this.hud.show(text),
     });
 
@@ -124,6 +141,44 @@ export class Game {
     window.addEventListener('blur', updateActive);
     window.addEventListener('focus', updateActive);
     this.hud.onMuteClick(() => this.toggleMute());
+  }
+
+  private buildTrack(layout: TrackLayout): void {
+    this.track = new Track(this.world, this.scene, this.assets, layout);
+    this.environment.setTheme(THEMES[layout.theme]);
+    const samples = this.track.samples.length;
+    this.lapTimer = new LapTimer(samples, bestKey(layout));
+    this.recorder = new GhostRecorder(samples);
+    this.ghost = GhostLap.parse(localStorage.getItem(this.ghostKey), samples);
+    this.picker.setCurrent(layout);
+  }
+
+  private chooseTrack(layout: TrackLayout): void {
+    localStorage.setItem(TRACK_KEY, layout.id);
+    if (this.multiplayer.host) {
+      this.multiplayer.requestTrack(layout);
+      return;
+    }
+    this.setTrack(layout);
+    this.hud.show(layout.name);
+  }
+
+  private get ghostKey(): string {
+    return `racing-sim:ghost:${this.track.layout.id}`;
+  }
+
+  /** Put the car on the start of a track, replacing the current one if it is different. */
+  setTrack(layout: TrackLayout): void {
+    this.stopReplay();
+    this.hud.hideMessage();
+    if (layout !== this.track.layout) {
+      this.track.dispose();
+      this.buildTrack(layout);
+      this.lastLap = null;
+      this.replaySites = null;
+    }
+    this.car.setSpawn(this.gridSlot === null ? this.track.spawn : this.track.gridSlot(this.gridSlot));
+    this.resetCar();
   }
 
   start(): void {

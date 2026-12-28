@@ -1,6 +1,6 @@
 import {
-  decodeState, MAX_LAP_TIME, MAX_PLAYERS, MIN_LAP_DISTANCE, MIN_LAP_TIME,
-  type CarState, type PlayerInfo, type ServerMessage, type WireState,
+  decodeState, DEFAULT_TRACK, hostOf, lapLimits, MAX_LAP_TIME, MAX_PLAYERS,
+  type CarState, type PlayerInfo, type ServerMessage, type TrackLayout, type WireState,
 } from '@racing-sim/shared';
 import { randomUUID } from 'node:crypto';
 
@@ -50,6 +50,7 @@ export class Room {
   constructor(
     readonly code: string,
     now: number,
+    private track: TrackLayout = DEFAULT_TRACK,
   ) {
     this.emptySince = now;
   }
@@ -71,7 +72,7 @@ export class Room {
       this.players.push(player);
     }
     this.emptySince = null;
-    send(peer, { t: 'welcome', room: this.code, id: player.id, token: player.token, players: this.info() });
+    send(peer, { t: 'welcome', room: this.code, track: this.track.id, id: player.id, token: player.token, players: this.info() });
     this.broadcast({ t: 'players', players: this.info() }, player);
     return player;
   }
@@ -97,6 +98,21 @@ export class Room {
     for (const p of this.players.filter((q) => !q.peer && now - q.lostAt >= KEEP_PLACE)) this.leave(p, now);
   }
 
+  /** Move everyone to another track. Only the host may do that. */
+  setTrack(player: Player, track: TrackLayout, now: number): boolean {
+    if (track === this.track || hostOf(this.info())?.id !== player.id) return false;
+    this.track = track;
+    for (const p of this.players) {
+      p.best = null;
+      p.laps = 0;
+      p.state = p.pending = null;
+      p.lapSince = now;
+      p.lapDistance = 0;
+    }
+    this.broadcast({ t: 'track', track: track.id, players: this.info() });
+    return true;
+  }
+
   setState(player: Player, wire: WireState, now: number): void {
     const state = decodeState(wire);
     if (!state) return;
@@ -120,7 +136,8 @@ export class Room {
   /** The client measures the lap; the server only accepts what the driven distance and time allow. */
   lap(player: Player, time: number, now: number): boolean {
     const elapsed = (now - player.lapSince) / 1000;
-    const possible = time >= MIN_LAP_TIME && time <= MAX_LAP_TIME && time <= elapsed + 0.5 && player.lapDistance >= MIN_LAP_DISTANCE;
+    const least = lapLimits(this.track);
+    const possible = time >= least.time && time <= MAX_LAP_TIME && time <= elapsed + 0.5 && player.lapDistance >= least.distance;
     player.lapSince = now;
     player.lapDistance = 0;
     if (!possible) return false;
