@@ -2,7 +2,9 @@
 
 A browser-based 3D racing simulator: physics-driven car handling, lap timing with a ghost of your best lap, and real-time multiplayer. Runs in any modern browser, nothing to install.
 
-![Four cars in a multiplayer room](docs/screenshot.jpg)
+**[Play it in your browser](https://racing-sim-kappa.vercel.app)** (desktop with a keyboard)
+
+[![Four cars in a multiplayer room](docs/screenshot.jpg)](https://racing-sim-kappa.vercel.app)
 
 > **Status:** stage 3 in progress – multiplayer rooms for up to 8 players, on top of an F1-style car with custom tyre physics, a synthesised V12, a photorealistic ~1.7 km circuit, lap timing, a best-lap ghost and a TV-style replay.
 
@@ -125,7 +127,7 @@ Render's free plan stops an idle server and needs about a minute to start it aga
 - [ ] **Stage 2 – Physics & track:** ~~grip tuning, walls, start line, lap timing, best-lap ghost, TV replay~~, demo video
 - [ ] **Stage 3 – Multiplayer:** ~~Node.js server, rooms, several players, room leaderboard~~, synchronised race start
 - [ ] **Stage 4 – AI opponent** *(optional)*
-- [ ] **Stage 5 – Polish:** tests, CI pipeline, public deployment, demo video
+- [ ] **Stage 5 – Polish:** ~~public deployment~~, more tests, CI pipeline, demo video
 
 ## Credits
 
