@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Racing Sim</title>
+    <meta name="description" content="A 3D racing simulator in the browser: custom tyre physics, a synthesised V12, ghost laps, TV replays and online multiplayer." />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="hud">
+      <div id="tags"></div>
+      <div id="laps" class="panel">
+        <div class="row main"><span class="label">Lap</span><span id="lap-current">-:--.---</span></div>
+        <div class="row"><span class="label">Last</span><span id="lap-last">-:--.---</span></div>
+        <div class="row best"><span class="label">Best</span><span id="lap-best">-:--.---</span></div>
+        <div class="row"><span class="label">Laps</span><span id="lap-count">0</span></div>
+      </div>
+      <div id="delta" class="panel" title="Gap to the ghost"></div>
+      <button id="online" class="panel" type="button" tabindex="-1">Multiplayer</button>
+      <div id="room" class="panel">
+        <div class="row"><span class="label">Room</span><b id="room-code"></b><span id="room-status"></span></div>
+        <ol id="room-players"></ol>
+        <div class="actions">
+          <button id="room-copy" type="button" tabindex="-1">Copy invite link</button>
+          <button id="room-leave" type="button" tabindex="-1">Leave</button>
+        </div>
+      </div>
+      <div id="replay" class="panel">
+        <div class="row"><span class="badge">Replay</span><span id="replay-time">-:--.---</span></div>
+        <div id="replay-track"><div id="replay-bar"></div></div>
+        <div class="hint">T – back to driving</div>
+      </div>
+      <div id="toast"></div>
+      <button id="mute" class="panel" type="button" tabindex="-1" aria-label="Mute sound" title="Sound on/off (M)">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="speaker" d="M4 9h4l5-4v14l-5-4H4z" />
+          <path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" />
+          <path class="cross" d="M16 9l6 6M22 9l-6 6" />
+        </svg>
+      </button>
+      <div id="shift-lights" class="panel"></div>
+      <div id="dash" class="panel">
+        <div id="gear">1</div>
+        <div id="dash-right">
+          <div id="speed"><span id="speed-value">0</span><small>km/h</small></div>
+          <div id="rpm"><div id="rpm-track"><div id="rpm-bar"></div></div><span id="rpm-value">0</span><small>rpm</small></div>
+        </div>
+      </div>
+      <div id="help" class="panel">W/S – gas / brake (hold S to reverse) · A/D – steer · Space – handbrake · R – reset · G – ghost · T – replay · M – sound</div>
+    </div>
+    <dialog id="lobby">
+      <form method="dialog">
+        <h2>Multiplayer</h2>
+        <label>Your name <input id="lobby-name" maxlength="16" autocomplete="nickname" spellcheck="false" placeholder="Driver" /></label>
+        <label>Room code <input id="lobby-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" /></label>
+        <p id="lobby-error" role="alert"></p>
+        <div class="actions">
+          <button id="lobby-cancel" type="button">Cancel</button>
+          <button id="lobby-create" type="button">Create new room</button>
+          <button id="lobby-join" type="submit" class="primary">Join</button>
+        </div>
+      </form>
+    </dialog>
+    <div id="loading">Loading…</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
